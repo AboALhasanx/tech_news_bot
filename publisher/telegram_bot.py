@@ -1,3 +1,4 @@
+# publisher/telegram_bot.py
 import asyncio
 from html import escape
 
@@ -9,10 +10,10 @@ from publisher.tts_engine import cleanup_audio, text_to_speech
 
 
 def format_post(title_ar: str, summary_ar: str, source_name: str, url: str, hashtags: str) -> str:
-    safe_title = escape(title_ar or "")
+    safe_title   = escape(title_ar or "")
     safe_summary = escape(summary_ar or "")
-    safe_source = escape(source_name or "Source")
-    safe_url = escape(url or "", quote=True)
+    safe_source  = escape(source_name or "Source")
+    safe_url     = escape(url or "", quote=True)
 
     return (
         f"📌 <b>{safe_title}</b>\n\n"
@@ -29,7 +30,7 @@ async def _with_retry(action, label: str, retries: int = 3):
             return await action()
         except TimedOut as exc:
             last_exc = exc
-            print(f"[Telegram] {label} timed out on attempt {attempt}/{retries}")
+            print(f"[Telegram] {label} timed out — محاولة {attempt}/{retries}")
             if attempt < retries:
                 await asyncio.sleep(attempt * 2)
         except Exception:
@@ -46,6 +47,7 @@ async def publish_article(bot: Bot, channel_id: str, article_data: dict):
         article_data["hashtags"],
     )
 
+    # ── 1. إرسال الصورة + النص ──────────────────────────────────────
     image_url = article_data.get("image_url")
     if image_url:
         try:
@@ -59,6 +61,7 @@ async def publish_article(bot: Bot, channel_id: str, article_data: dict):
                 "send_photo",
             )
         except Exception:
+            # fallback: نص فقط إذا فشلت الصورة
             await _with_retry(
                 lambda: bot.send_message(
                     chat_id=channel_id,
@@ -66,7 +69,7 @@ async def publish_article(bot: Bot, channel_id: str, article_data: dict):
                     parse_mode="HTML",
                     disable_web_page_preview=False,
                 ),
-                "send_message_after_photo_failure",
+                "send_message_fallback",
             )
     else:
         await _with_retry(
@@ -80,21 +83,25 @@ async def publish_article(bot: Bot, channel_id: str, article_data: dict):
 
     await asyncio.sleep(SLEEP_BETWEEN_MESSAGES)
 
-    tts_text = f"{article_data['title_ar']}. {article_data['summary_ar']}"
+    # ── 2. إرسال الصوت كـ Audio (يظهر في فهرس Music بعنوان الخبر) ──
+    tts_text   = f"{article_data['title_ar']}. {article_data['summary_ar']}"
     audio_path = await text_to_speech(tts_text)
+
     if audio_path:
         try:
             with open(audio_path, "rb") as audio_file:
                 await _with_retry(
-                    lambda: bot.send_voice(
+                    lambda: bot.send_audio(
                         chat_id=channel_id,
-                        voice=audio_file,
+                        audio=audio_file,
+                        title=article_data["title_ar"],   # ← عنوان الخبر
+                        performer="📡 أخبار التقنية",     # ← اسم القناة
                         caption="🎧 استمع للخبر",
                     ),
-                    "send_voice",
+                    "send_audio",
                 )
         except Exception as exc:
-            print(f"[Telegram] Failed to send voice message: {exc}")
+            print(f"[Telegram] فشل إرسال الصوت: {exc}")
         finally:
             await cleanup_audio(audio_path)
     else:
@@ -103,5 +110,5 @@ async def publish_article(bot: Bot, channel_id: str, article_data: dict):
                 chat_id=channel_id,
                 text="🎧 الصوت غير متاح لهذا الخبر",
             ),
-            "send_tts_unavailable_message",
+            "send_tts_unavailable",
         )
