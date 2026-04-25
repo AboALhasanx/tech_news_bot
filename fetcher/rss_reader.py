@@ -1,7 +1,8 @@
-import feedparser
-import httpx
 import asyncio
 from datetime import datetime, timedelta, timezone
+
+import feedparser
+
 from fetcher.sources import RSS_SOURCES
 
 
@@ -24,44 +25,45 @@ def parse_feed(url: str) -> list[dict]:
         articles = []
         for entry in feed.entries:
             pub_date = entry.get("published_parsed")
-            if pub_date:
-                pub_dt = datetime(*pub_date[:6], tzinfo=timezone.utc)
-                if pub_dt < cutoff:
-                    continue
-            elif not pub_date:
-                # تجاهل الخبر إن لم يحمل تاريخاً
+            if not pub_date:
                 continue
-            articles.append({
-                "title":     entry.get("title", "").strip(),
-                "url":       entry.get("link", ""),
-                "summary":   entry.get("summary", ""),
-                "image":     extract_image(entry),
-                "published": pub_date,
-                "source":    feed.feed.get("title", url),
-                "category":  "general",
-            })
+
+            pub_dt = datetime(*pub_date[:6], tzinfo=timezone.utc)
+            if pub_dt < cutoff:
+                continue
+
+            articles.append(
+                {
+                    "title": entry.get("title", "").strip(),
+                    "url": entry.get("link", ""),
+                    "summary": entry.get("summary", ""),
+                    "image": extract_image(entry),
+                    "published": pub_date,
+                    "source": feed.feed.get("title", url),
+                    "category": "general",
+                }
+            )
         return articles
-    except Exception as e:
-        print(f"[RSS] خطأ في {url}: {e}")
+    except Exception as exc:
+        print(f"[RSS] Failed to parse {url}: {exc}")
         return []
 
 
 async def fetch_all_feeds() -> list[dict]:
     loop = asyncio.get_event_loop()
     tasks = []
-    for category, urls in RSS_SOURCES.items():
+    for urls in RSS_SOURCES.values():
         for url in urls:
             tasks.append(loop.run_in_executor(None, parse_feed, url))
 
     results = await asyncio.gather(*tasks, return_exceptions=True)
     all_articles = []
-    for res in results:
-        if isinstance(res, list):
-            all_articles.extend(res)
+    for result in results:
+        if isinstance(result, list):
+            all_articles.extend(result)
 
-    # ترتيب من الأحدث للأقدم
     all_articles.sort(
-        key=lambda a: a["published"] if a["published"] else (0,) * 9,
+        key=lambda article: article["published"] if article["published"] else (0,) * 9,
         reverse=True,
     )
     return all_articles

@@ -1,6 +1,7 @@
-import sqlite3
 import hashlib
-from datetime import datetime, timedelta
+import sqlite3
+from datetime import UTC, datetime, timedelta
+
 from config import DB_RETENTION_DAYS
 
 DB_PATH = "news_bot.db"
@@ -14,7 +15,8 @@ def get_conn():
 
 def init_db():
     conn = get_conn()
-    conn.execute("""
+    conn.execute(
+        """
         CREATE TABLE IF NOT EXISTS published_articles (
             id           INTEGER PRIMARY KEY AUTOINCREMENT,
             url_hash     TEXT UNIQUE NOT NULL,
@@ -22,10 +24,11 @@ def init_db():
             source       TEXT,
             published_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
-    """)
+        """
+    )
     conn.commit()
     conn.close()
-    print("[DB] قاعدة البيانات جاهزة ✅")
+    print("[DB] Database ready")
 
 
 def _hash(url: str) -> str:
@@ -35,7 +38,8 @@ def _hash(url: str) -> str:
 def is_published(url: str) -> bool:
     conn = get_conn()
     row = conn.execute(
-        "SELECT 1 FROM published_articles WHERE url_hash = ?", (_hash(url),)
+        "SELECT 1 FROM published_articles WHERE url_hash = ?",
+        (_hash(url),),
     ).fetchone()
     conn.close()
     return row is not None
@@ -56,14 +60,14 @@ def mark_published(url: str, title: str, source: str):
 
 
 def get_recent_titles(hours: int = 24) -> list[str]:
-    cutoff = datetime.utcnow() - timedelta(hours=hours)
+    cutoff = datetime.now(UTC) - timedelta(hours=hours)
     conn = get_conn()
     rows = conn.execute(
         "SELECT title FROM published_articles WHERE published_at >= ?",
         (cutoff.isoformat(),),
     ).fetchall()
     conn.close()
-    return [r["title"] for r in rows if r["title"]]
+    return [row["title"] for row in rows if row["title"]]
 
 
 def cleanup_old_records():
@@ -74,4 +78,4 @@ def cleanup_old_records():
     )
     conn.commit()
     conn.close()
-    print("[DB] تنظيف السجلات القديمة ✅")
+    print("[DB] Old records cleaned")

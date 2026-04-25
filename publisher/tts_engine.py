@@ -1,41 +1,42 @@
-import edge_tts
-import tempfile
 import os
 import re
+import tempfile
+
+import edge_tts
+
 from config import TTS_VOICE
 
-# استبدال اختصارات شائعة لتحسين نطق TTS
 REPLACEMENTS = {
-    " AI ":    " الذكاء الاصطناعي ",
-    " API ":   " واجهة برمجية ",
-    " GPU ":   " معالج رسومي ",
-    " CPU ":   " معالج مركزي ",
-    " LLM ":   " نموذج لغوي ",
-    " OS ":    " نظام تشغيل ",
-    " SDK ":   " مجموعة تطوير ",
+    " AI ": " الذكاء الاصطناعي ",
+    " API ": " واجهة برمجية ",
+    " GPU ": " معالج رسومي ",
+    " CPU ": " معالج مركزي ",
+    " LLM ": " نموذج لغوي ",
+    " OS ": " نظام تشغيل ",
+    " SDK ": " مجموعة تطوير ",
 }
 
 
 def clean_for_tts(text: str) -> str:
+    clean_text = text or ""
     for eng, ar in REPLACEMENTS.items():
-        text = text.replace(eng, ar)
-    # إزالة الرموز التي تُشوّه الصوت
-    text = re.sub(r"[#🔗📌🎧✅❌🔄📨]", "", text)
-    text = re.sub(r"https?://\S+", "", text)
-    return text.strip()
+        clean_text = clean_text.replace(eng, ar)
+
+    clean_text = re.sub(r"[#🔗📌🎧✅❌🔄📨]", "", clean_text)
+    clean_text = re.sub(r"https?://\S+", "", clean_text)
+    return clean_text.strip()
 
 
 async def text_to_speech(text: str) -> str | None:
-    """يعيد مسار ملف MP3 المؤقت، أو None عند الفشل"""
     try:
-        clean = clean_for_tts(text)
+        clean_text = clean_for_tts(text)
         tmp = tempfile.NamedTemporaryFile(suffix=".mp3", delete=False)
         tmp.close()
-        communicate = edge_tts.Communicate(clean, TTS_VOICE)
+        communicate = edge_tts.Communicate(clean_text, TTS_VOICE)
         await communicate.save(tmp.name)
         return tmp.name
-    except Exception as e:
-        print(f"[TTS] خطأ: {e}")
+    except Exception as exc:
+        print(f"[TTS] Synthesis failed: {exc}")
         return None
 
 
