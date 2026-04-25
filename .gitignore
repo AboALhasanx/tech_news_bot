@@ -1,0 +1,12 @@
+.env
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+news_bot.db
+*.mp3
+*.log
+.DS_Store
+venv/
+.venv/
